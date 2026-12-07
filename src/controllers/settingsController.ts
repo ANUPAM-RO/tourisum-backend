@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import SiteSettings from '../models/SiteSettings';
 
-const EDITABLE_FIELDS = ['siteName', 'tagline', 'description', 'contact', 'highlights', 'about', 'social'] as const;
+const EDITABLE_FIELDS = ['siteName', 'tagline', 'description', 'contact', 'highlights', 'about', 'social', 'brochure'] as const;
 
 // The settings document is created with schema defaults the first time it is read.
 const getOrCreate = async () => (await SiteSettings.findOne()) ?? (await SiteSettings.create({}));

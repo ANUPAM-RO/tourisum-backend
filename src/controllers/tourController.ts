@@ -70,7 +70,7 @@ export const getTourBySlug = async (req: Request, res: Response): Promise<void> 
 
 export const getAllToursAdmin = async (req: Request, res: Response): Promise<void> => {
   try {
-    const tours = await Tour.find().populate('places', 'name slug').sort({ createdAt: -1 }).lean();
+    const tours = await Tour.find().populate('places', 'name slug images').sort({ createdAt: -1 }).lean();
     res.json({ success: true, data: tours });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });

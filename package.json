@@ -13,7 +13,8 @@
     "seed:tours": "ts-node src/scripts/seedTours.ts",
     "seed:tour-hotels": "ts-node src/scripts/seedTourHotels.ts",
     "seed:tour-room-prices": "ts-node src/scripts/seedTourRoomPrices.ts",
-    "seed:new-tours": "ts-node src/scripts/seedNewTours.ts"
+    "seed:new-tours": "ts-node src/scripts/seedNewTours.ts",
+    "seed:demo-quotation": "ts-node src/scripts/seedDemoQuotation.ts"
   },
   "keywords": [
     "tourism",

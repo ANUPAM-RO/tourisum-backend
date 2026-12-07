@@ -19,6 +19,7 @@ import settingsRoutes from './routes/settingsRoutes';
 import tourRoutes from './routes/tourRoutes';
 import bookingRoutes from './routes/bookingRoutes';
 import testimonialRoutes from './routes/testimonialRoutes';
+import quotationRoutes from './routes/quotationRoutes';
 import { errorHandler, notFound } from './middleware/errorHandler';
 
 const app: Application = express();
@@ -48,6 +49,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/tours', tourRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/testimonials', testimonialRoutes);
+app.use('/api/quotations', quotationRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
