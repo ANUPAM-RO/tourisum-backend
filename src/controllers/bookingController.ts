@@ -27,7 +27,8 @@ export const createBooking = async (req: AuthRequest, res: Response): Promise<vo
       ? { double: Number(req.body.rooms.double) || 0, triple: Number(req.body.rooms.triple) || 0, quad: Number(req.body.rooms.quad) || 0 }
       : suggestRooms(travellers);
 
-    const tour = await Tour.findOne({ _id: tourId, published: true }).lean();
+    // Only the site's own tours are bookable; a client's tours are private to them.
+    const tour = await Tour.findOne({ _id: tourId, published: true, owner: null }).lean();
     const departure = tour?.departures.find((d) => String(d._id) === String(departureId));
     if (!tour || !departure) {
       res.status(404).json({ success: false, message: 'This tour or departure date is no longer available.' });

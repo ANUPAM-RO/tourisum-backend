@@ -48,6 +48,12 @@ export const getUserById = async (req: Request, res: Response): Promise<void> =>
 export const updateUserRole = async (req: Request, res: Response): Promise<void> => {
   try {
     const { role } = req.body;
+    // Client accounts carry an access level, status and data: they are managed on the Clients page.
+    const current = await User.findById(req.params.id).select('role').lean();
+    if (role === 'client' || current?.role === 'client') {
+      res.status(400).json({ success: false, message: 'Client accounts are managed on the Clients page' });
+      return;
+    }
     const user = await User.findByIdAndUpdate(
       req.params.id,
       { role },
@@ -66,6 +72,12 @@ export const updateUserRole = async (req: Request, res: Response): Promise<void>
 
 export const deleteUser = async (req: Request, res: Response): Promise<void> => {
   try {
+    const target = await User.findById(req.params.id).select('role').lean();
+    if (target?.role === 'client') {
+      // Deleting a client also removes their quotations and files, which only the Clients page does.
+      res.status(400).json({ success: false, message: 'Delete client accounts from the Clients page' });
+      return;
+    }
     const user = await User.findByIdAndDelete(req.params.id);
     if (user) {
       res.json({ success: true, message: 'User deleted successfully' });

@@ -1,10 +1,23 @@
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import User, { IUser } from '../models/User';
+import { logActivity } from '../utils/activity';
 
 interface AuthRequest extends Request {
   user?: IUser;
 }
+
+/** What the browser keeps about the signed-in account, including a client's access level. */
+const publicUser = (user: IUser) => ({
+  _id: user._id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  avatar: user.avatar,
+  ...(user.role === 'client'
+    ? { access: user.access, status: user.status, username: user.username, companyName: user.companyName, logo: user.brand?.logo ?? '' }
+    : {}),
+});
 
 const generateToken = (id: string): string => {
   return jwt.sign({ id }, process.env.JWT_SECRET || 'fallback-secret', {
@@ -51,18 +64,21 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 export const login = async (req: Request, res: Response): Promise<void> => {
   try {
     const { email, password } = req.body;
+    const login = String(email ?? '').trim().toLowerCase();
 
-    const user = await User.findOne({ email });
+    // Clients may sign in with their username instead of their email address.
+    const user = await User.findOne(login.includes('@') ? { email: login } : { username: login });
 
     if (user && (await user.comparePassword(password))) {
+      if (user.role === 'client' && user.status !== 'active') {
+        res.status(403).json({ success: false, message: `This account is ${user.status}. Please contact the administrator.` });
+        return;
+      }
+      if (user.role === 'client') await logActivity({ client: user._id, user: user._id, action: 'Logged in' });
       res.json({
         success: true,
         data: {
-          _id: user._id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          avatar: user.avatar,
+          ...publicUser(user),
           token: generateToken(user._id.toString()),
         },
       });
@@ -105,11 +121,7 @@ export const updateProfile = async (req: AuthRequest, res: Response): Promise<vo
       res.json({
         success: true,
         data: {
-          _id: updatedUser._id,
-          name: updatedUser.name,
-          email: updatedUser.email,
-          role: updatedUser.role,
-          avatar: updatedUser.avatar,
+          ...publicUser(updatedUser),
           token: generateToken(updatedUser._id.toString()),
         },
       });

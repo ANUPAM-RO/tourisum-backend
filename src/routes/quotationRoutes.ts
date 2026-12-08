@@ -2,24 +2,27 @@ import express from 'express';
 import {
   getQuotations,
   getQuotation,
+  getQuotationImages,
   getSharedQuotation,
   createQuotation,
   updateQuotation,
   duplicateQuotation,
   deleteQuotation,
 } from '../controllers/quotationController';
-import { protect, admin } from '../middleware/auth';
+import { protect, staff } from '../middleware/auth';
 
 const router = express.Router();
 
 // Public: customers open their quotation through the share link.
 router.get('/share/:token', getSharedQuotation);
 
-router.get('/', protect, admin, getQuotations);
-router.get('/:id', protect, admin, getQuotation);
-router.post('/', protect, admin, createQuotation);
-router.put('/:id', protect, admin, updateQuotation);
-router.post('/:id/duplicate', protect, admin, duplicateQuotation);
-router.delete('/:id', protect, admin, deleteQuotation);
+router.get('/', protect, staff, getQuotations);
+// Before '/:id', so "images" is not read as a quotation id.
+router.get('/images', protect, staff, getQuotationImages);
+router.get('/:id', protect, staff, getQuotation);
+router.post('/', protect, staff, createQuotation);
+router.put('/:id', protect, staff, updateQuotation);
+router.post('/:id/duplicate', protect, staff, duplicateQuotation);
+router.delete('/:id', protect, staff, deleteQuotation);
 
 export default router;

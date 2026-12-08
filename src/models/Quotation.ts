@@ -16,6 +16,7 @@ export interface IQuotationDay {
 export interface IQuotationHotel {
   name: string;
   location: string;
+  googleMapLink: string;
   image: string;
   starRating: number;
   nights: number;
@@ -30,6 +31,8 @@ export interface IQuotationSight {
 export type QuotationStatus = 'draft' | 'sent' | 'confirmed' | 'cancelled';
 
 export interface IQuotation extends Document {
+  /** The client this quotation belongs to; null for the super admin's own quotations. */
+  owner: mongoose.Types.ObjectId | null;
   quoteNumber: string;
   shareToken: string;
   status: QuotationStatus;
@@ -104,6 +107,7 @@ const hotelSchema = new Schema<IQuotationHotel>(
   {
     name: { type: String, default: '' },
     location: { type: String, default: '' },
+    googleMapLink: { type: String, default: '', trim: true },
     image: { type: String, default: '' },
     starRating: { type: Number, min: 0, max: 5, default: 3 },
     nights: { type: Number, min: 0, default: 1 },
@@ -122,6 +126,7 @@ const sightSchema = new Schema<IQuotationSight>(
 
 const quotationSchema = new Schema<IQuotation>(
   {
+    owner: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
     quoteNumber: { type: String, required: true, unique: true },
     shareToken: { type: String, required: true, unique: true, index: true },
     status: { type: String, enum: ['draft', 'sent', 'confirmed', 'cancelled'], default: 'draft' },

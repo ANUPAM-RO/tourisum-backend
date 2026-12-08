@@ -25,6 +25,8 @@ export interface ITourHotel {
 }
 
 export interface ITour extends Document {
+  /** A client's private content; null for the site's own, which is the only content shown publicly. */
+  owner: mongoose.Types.ObjectId | null;
   title: string;
   slug: string;
   tagline: string;
@@ -89,6 +91,7 @@ const hotelSchema = new Schema<ITourHotel>(
 const tourSchema = new Schema<ITour>(
   {
     title: { type: String, required: true, trim: true },
+    owner: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     tagline: { type: String, default: '' },
     description: { type: String, required: true },

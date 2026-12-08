@@ -1,6 +1,8 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IPlace extends Document {
+  /** A client's private content; null for the site's own, which is the only content shown publicly. */
+  owner: mongoose.Types.ObjectId | null;
   name: string;
   slug: string;
   description: string;
@@ -99,6 +101,7 @@ export interface IPlace extends Document {
 const placeSchema = new Schema<IPlace>(
   {
     name: { type: String, required: true, trim: true },
+    owner: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
     slug: { type: String, required: true, unique: true, lowercase: true },
     description: { type: String, required: true },
     state: { type: Schema.Types.ObjectId, ref: 'State', required: true },

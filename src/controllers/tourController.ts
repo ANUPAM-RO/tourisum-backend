@@ -1,6 +1,12 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Tour, { ITour } from '../models/Tour';
+import { IUser } from '../models/User';
+import { accessFilter, listFilter, ownerId } from '../utils/scope';
+import { SITE_CONTENT, allowedPlaceIds, usableBy } from '../utils/ownedContent';
+import { logActivity } from '../utils/activity';
+
+type AuthRequest = Request & { user?: IUser };
 
 const slugify = (s: string) =>
   s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -28,7 +34,7 @@ function publicTour(tour: any) {
 export const getTours = async (req: Request, res: Response): Promise<void> => {
   try {
     const { featured, limit } = req.query;
-    const query: any = { published: true };
+    const query: any = { published: true, ...SITE_CONTENT };
     if (featured === 'true') query.featured = true;
 
     const tours = await Tour.find(query)
@@ -53,7 +59,7 @@ export const getTours = async (req: Request, res: Response): Promise<void> => {
 
 export const getTourBySlug = async (req: Request, res: Response): Promise<void> => {
   try {
-    const tour = await Tour.findOne({ slug: req.params.slug, published: true })
+    const tour = await Tour.findOne({ slug: req.params.slug, published: true, ...SITE_CONTENT })
       .populate({ path: 'places', select: 'name slug images rating category state', populate: { path: 'state', select: 'name slug' } })
       .lean();
     if (!tour) {
@@ -68,10 +74,35 @@ export const getTourBySlug = async (req: Request, res: Response): Promise<void> 
 
 // ─── Admin ──────────────────────────────────────────────────────────────────
 
-export const getAllToursAdmin = async (req: Request, res: Response): Promise<void> => {
+/**
+ * Tours to manage: a client only their own; the super admin every tour, or one client's
+ * with ?client=<id>, or the site's with ?client=own.
+ */
+export const getAllToursAdmin = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const tours = await Tour.find().populate('places', 'name slug images').sort({ createdAt: -1 }).lean();
+    const tours = await Tour.find(listFilter(req))
+      .populate('places', 'name slug images')
+      .populate(req.user?.role === 'admin' ? { path: 'owner', select: 'name companyName' } : [])
+      .sort({ createdAt: -1 })
+      .lean();
     res.json({ success: true, data: tours });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Tours a quotation can start from: a client's own plus the site's published tours;
+ * the super admin the site's tours. Each is marked mine when the caller owns it.
+ */
+export const getTourTemplates = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const tours = await Tour.find(usableBy(req.user))
+      .populate('places', 'name slug images')
+      .sort({ owner: -1, title: 1 })
+      .lean();
+    const me = req.user?.role === 'client' ? String(req.user._id) : null;
+    res.json({ success: true, data: tours.map((t) => ({ ...t, mine: me ? String(t.owner) === me : !t.owner })) });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -108,44 +139,57 @@ const EDITABLE = [
 const pickEditable = (body: any) =>
   Object.fromEntries(EDITABLE.filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
 
-export const createTour = async (req: Request, res: Response): Promise<void> => {
+export const createTour = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const data = pickEditable(req.body);
+    // Only the creator's own places or the site's public ones, so no one else's private place is shown.
+    if (data.places !== undefined) data.places = await allowedPlaceIds(data.places, req.user);
     const tour = await Tour.create({
       ...data,
+      owner: ownerId(req),
       slug: await uniqueSlug(req.body.slug || req.body.title),
       departures: mergeDepartures(req.body.departures),
     });
+    if (tour.owner) await logActivity({ client: tour.owner, user: req.user?._id, action: 'Created tour', details: tour.title });
     res.status(201).json({ success: true, data: tour });
   } catch (error: any) {
     res.status(400).json({ success: false, message: error.message });
   }
 };
 
-export const updateTour = async (req: Request, res: Response): Promise<void> => {
+export const updateTour = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const tour = await Tour.findById(req.params.id);
+    // A client can only change their own tours.
+    const tour = await Tour.findOne({ _id: req.params.id, ...accessFilter(req) });
     if (!tour) {
       res.status(404).json({ success: false, message: 'Tour not found' });
       return;
     }
-    tour.set(pickEditable(req.body));
+    const data = pickEditable(req.body);
+    // Checked against the tour's owner, so the super admin editing a client's tour keeps it consistent.
+    if (data.places !== undefined) {
+      const ownerAccount = tour.owner ? ({ role: 'client', _id: tour.owner } as unknown as IUser) : req.user;
+      data.places = await allowedPlaceIds(data.places, ownerAccount);
+    }
+    tour.set(data);
     if (req.body.slug && slugify(req.body.slug) !== tour.slug) tour.slug = await uniqueSlug(req.body.slug, String(tour._id));
     if (req.body.departures) tour.set('departures', mergeDepartures(req.body.departures, tour.departures));
     await tour.save();
+    if (tour.owner) await logActivity({ client: tour.owner, user: req.user?._id, action: 'Edited tour', details: tour.title });
     res.json({ success: true, data: tour });
   } catch (error: any) {
     res.status(400).json({ success: false, message: error.message });
   }
 };
 
-export const deleteTour = async (req: Request, res: Response): Promise<void> => {
+export const deleteTour = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const tour = await Tour.findByIdAndDelete(req.params.id);
+    const tour = await Tour.findOneAndDelete({ _id: req.params.id, ...accessFilter(req) });
     if (!tour) {
       res.status(404).json({ success: false, message: 'Tour not found' });
       return;
     }
+    if (tour.owner) await logActivity({ client: tour.owner, user: req.user?._id, action: 'Deleted tour', details: tour.title });
     res.json({ success: true, message: 'Tour deleted' });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });

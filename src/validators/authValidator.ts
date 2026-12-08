@@ -26,7 +26,11 @@ export const registerValidator = [
 ];
 
 export const loginValidator = [
-  body('email').trim().isEmail().withMessage('Valid email address is required').normalizeEmail(),
+  // "email" holds an email address or a client's username.
+  body('email').trim().notEmpty().withMessage('Email or username is required'),
+  // Emails are normalised exactly as at sign-up; usernames are only lower-cased.
+  body('email').if(body('email').contains('@')).normalizeEmail(),
+  body('email').if(body('email').not().contains('@')).toLowerCase(),
   body('password').notEmpty().withMessage('Password is required'),
   validateRequest,
 ];
